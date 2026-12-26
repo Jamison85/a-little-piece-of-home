@@ -143,6 +143,26 @@ assert.match((await body("/display/welcome",show)).split("</style>")[1],/<video 
 assert.equal((await post("/visibility",O,{key:giftVid,action:"hide"})).status,303);
 assert.doesNotMatch((await body("/display/welcome",show)).split("</style>")[1],/<video id="giftVideo" class="gift-video"/);
 
+// The new album cover prefers the latest authorized photo after the gift is opened.
+// Private photos cannot be revealed by either home page or their media URL.
+const privatePhoto=form({...fields,kind:"photo",title:"A photograph for one person",audience:momId});
+privatePhoto.set("file",new Blob([new Uint8Array([255,216,255,217])],{type:"image/jpeg"}),"private.jpg");
+assert.equal((await req("/send",sister,{method:"POST",body:privatePhoto})).status,303);
+const privateKey=db.prepare("SELECT key FROM memories WHERE title=?").get("A photograph for one person").key;
+const echoCover=(await body("/display",show)).split("</style>")[1];
+assert.match(echoCover,/<figure class="album-art">/);
+assert.match(echoCover,/A photograph for one person/);
+assert.match(echoCover,/display-shortcuts/);
+const phoneCover=(await body("/",mom)).split("</style>")[1];
+assert.match(phoneCover,/<figure class="album-art">/);
+assert.match(phoneCover,/A photograph for one person/);
+assert.doesNotMatch((await body("/display",third)).split("</style>")[1],/A photograph for one person/);
+assert.doesNotMatch((await body("/",third)).split("</style>")[1],/A photograph for one person/);
+assert.equal((await req("/media?key="+encodeURIComponent(privateKey),third)).status,404);
+assert.doesNotMatch((await body("/",{})).split("</style>")[1],/A photograph for one person/);
+assert.match(await body("/display",show),/max-height:228px/);
+assert.match(await body("/display",show),/prefers-reduced-motion:reduce/);
+
 // Future capsule remains hidden from recipients and direct URLs.
 const capsule=await send(sister,{...fields,title:"Future surprise",unlock_date:"2099-01-01",audience:momId});
 assert.doesNotMatch(await body("/new",mom),/Future surprise/);
